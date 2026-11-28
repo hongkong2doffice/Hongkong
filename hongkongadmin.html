@@ -415,11 +415,7 @@ input[type="password"]:disabled:focus {
           <span>2D History Editor (`history2D`)</span>
         </div>
         <div class="sub-note">
-          2026-11-03 မှ 2026-11-24 (5:00 PM ထိ) တနင်္လာနေ့များ ဖယ်ပြီး random ဂဏန်းများထည့်ရန် ခလုတ်ကို နှိပ်နိုင်ပါသည်။
-        </div>
-
-        <div class="row-actions">
-          <button class="btn btn-primary" onclick="seedRandom2DHistoryRange()">Fill 03-11-2026 to Today 5PM (No Mon)</button>
+          နေ့စွဲရွေးပြီး 2D History ဂဏန်းများကို ထည့်သွင်း၊ ပြင်ဆင်၊ ဖျက်နိုင်ပါသည်။
         </div>
 
         <div class="field">
@@ -540,10 +536,8 @@ input[type="password"]:disabled:focus {
     const fmt3 = v => String(v).padStart(3, "0");
     const valid2 = v => /^\d{1,2}$/.test(String(v || "").trim());
     const valid3 = v => /^\d{1,3}$/.test(String(v || "").trim());
-    const rand2 = () => fmt2(Math.floor(Math.random() * 100));
 
     const preKeys = ["11:00AM", "01:00PM", "03:00PM", "05:00PM", "07:00PM", "09:00PM"];
-    const slotHours = [11, 13, 15, 17, 19, 21];
     let serverOffset = 0;
     let history2DCache = {};
     let results3DCache = {};
@@ -779,56 +773,6 @@ input[type="password"]:disabled:focus {
       } catch (e) {
         console.error(e);
         showToast("သိမ်းမရပါ။ Rules စစ်ဆေးပါ");
-      }
-    }
-
-    async function seedRandom2DHistoryRange() {
-      if (!database) {
-        showToast("Firebase ချိတ်ဆက်မရသေးပါ");
-        return;
-      }
-      const mm = getMMNow();
-      const startDate = new Date("2026-11-03T00:00:00Z");
-      const endDateStr = mm.date >= "2026-11-24" ? mm.date : "2026-11-24";
-      const endDate = new Date(endDateStr + "T00:00:00Z");
-      const nowMinutes = mm.hour * 60 + mm.minute;
-
-      const updates = {};
-      let dayCount = 0;
-
-      for (let d = new Date(startDate); d <= endDate; d.setUTCDate(d.getUTCDate() + 1)) {
-        const weekday = d.getUTCDay();
-        if (weekday === 1) continue;
-
-        const dateStr = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
-        const existing = history2DCache[dateStr] || {};
-        const dayObj = {};
-
-        for (let i = 0; i < slotHours.length; i++) {
-          const slotMinutes = slotHours[i] * 60;
-          const isPastOrCurrent =
-            dateStr < mm.date || (dateStr === mm.date && nowMinutes >= slotMinutes);
-
-          if (isPastOrCurrent) {
-            const curVal = existing[i] ?? existing[String(i)];
-            dayObj[i] = valid2(curVal) ? fmt2(curVal) : rand2();
-          } else {
-            dayObj[i] = "";
-          }
-        }
-
-        updates[dateStr] = dayObj;
-        dayCount++;
-      }
-
-      try {
-        await database.ref("history2D").update(updates);
-        const curDate = document.getElementById("hist2d-date")?.value;
-        if (curDate) load2DHistoryForDate(curDate);
-        showToast(`${dayCount} ရက်စာ Random History ထည့်ပြီးပါပြီ`);
-      } catch (e) {
-        console.error(e);
-        showToast("History ထည့်မရပါ။ Rules စစ်ဆေးပါ");
       }
     }
 
