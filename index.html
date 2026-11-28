@@ -98,8 +98,8 @@ button:active,
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 8px; /* အရင်က 0 12px ကို နည်းနည်းလျှော့ပြီး ဘယ်ဘက်ပိုကပ်ရန် */
-  gap: 4px; /* အရင်က 10px ကို 4px ပြောင်းပါ */
+  padding: 0 8px;
+  gap: 4px;
   color: var(--ink);
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.08);
 }
@@ -124,7 +124,7 @@ button:active,
   text-overflow: ellipsis;
   min-width: 0;
   flex: 1;
-  padding-left: 0px; /* ဘယ်ဘက်အစွန်နဲ့ ထပ်ကပ်ချင်ရင် 0px ပြောင်းပါ */
+  padding-left: 0px;
 }
 
 .icon-btn {
@@ -170,13 +170,11 @@ main {
   gap: 8px;
 }
 
-/* 2D MAIN CARD: header နဲ့ 15px / အောက် result box တွေနဲ့ 10px ခွာရန် */
 #page-2d .main-card {
   margin-top: 20px;
   margin-bottom: 10px;
 }
 
-/* 3D MAIN CARD: header နဲ့ 15px ခွာရန် */
 #page-3d .main-card {
   margin-top: 15px;
 }
@@ -708,6 +706,7 @@ body.history-mode .header {
   <script>
     const SLOT_MS = 7000;
     const SLOT_3D_MS = 10000;
+    const DAY_RESET_SECONDS = 7 * 3600; // မနက် 7:00 AM မှ ရက်သစ်စမည်
 
     const firebaseConfig = {
       apiKey: "AIzaSyBHmTO8u8VyFAkU9ApOL8xwsmRgPNgs9dw",
@@ -781,15 +780,29 @@ body.history-mode .header {
       return historyServerTimeAnchor + (performance.now() - historyMonotonicAnchor);
     }
 
+    // ည 12:00 AM မှ မနက် 7:00 AM မတိုင်ခင်အထိ ရက်ဟောင်းအဖြစ် ဆက်သတ်မှတ်မည်
     function getMyanmarDate() {
       const ms = getHistoryServerNow();
-      const d = new Date(ms + 390 * 60 * 1000);
+      const raw = new Date(ms + 390 * 60 * 1000);
+      const rawSeconds =
+        raw.getUTCHours() * 3600 +
+        raw.getUTCMinutes() * 60 +
+        raw.getUTCSeconds();
+
+      const isOvernightHold = rawSeconds < DAY_RESET_SECONDS;
+      const effective = new Date(raw.getTime());
+      if (isOvernightHold) {
+        effective.setUTCDate(effective.getUTCDate() - 1);
+      }
+
       return {
-        date: `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`,
-        hour: d.getUTCHours(),
-        minute: d.getUTCMinutes(),
-        second: d.getUTCSeconds(),
-        weekday: d.getUTCDay()
+        date: `${effective.getUTCFullYear()}-${pad(effective.getUTCMonth() + 1)}-${pad(effective.getUTCDate())}`,
+        hour: raw.getUTCHours(),
+        minute: raw.getUTCMinutes(),
+        second: raw.getUTCSeconds(),
+        weekday: effective.getUTCDay(),
+        isOvernightHold,
+        effectiveSeconds: isOvernightHold ? rawSeconds + 86400 : rawSeconds
       };
     }
 
@@ -821,7 +834,7 @@ body.history-mode .header {
         return;
       }
 
-      const secondsNow = t.hour * 3600 + t.minute * 60 + t.second;
+      const secondsNow = t.effectiveSeconds;
 
       if (secondsNow >= 21 * 3600) {
         const finalValue = preResultsData["09:00PM"];
@@ -865,10 +878,6 @@ body.history-mode .header {
       const now = getHistoryServerNow();
       const myanmarNow = new Date(now + 390 * 60 * 1000);
 
-      const slot2D = Math.floor(myanmarNow.getUTCSeconds() / 7) * 7;
-      const display2D = new Date(now + 390 * 60 * 1000);
-      display2D.setUTCSeconds(slot2D, 0);
-
       const formatTime = d =>
         `${pad(d.getUTCHours() % 12 || 12)}:` +
         `${pad(d.getUTCMinutes())}:` +
@@ -879,7 +888,20 @@ body.history-mode .header {
         `${d.getUTCFullYear()}`;
 
       const el2d = document.getElementById("update-time");
-      if (el2d) el2d.textContent = formatTime(display2D);
+      if (el2d) {
+        const t = getMyanmarDate();
+        if (t.isOvernightHold) {
+          const frozen2D = new Date(myanmarNow.getTime());
+          frozen2D.setUTCDate(frozen2D.getUTCDate() - 1);
+          frozen2D.setUTCHours(21, 0, 0, 0);
+          el2d.textContent = formatTime(frozen2D);
+        } else {
+          const slot2D = Math.floor(myanmarNow.getUTCSeconds() / 7) * 7;
+          const display2D = new Date(now + 390 * 60 * 1000);
+          display2D.setUTCSeconds(slot2D, 0);
+          el2d.textContent = formatTime(display2D);
+        }
+      }
 
       const el3d = document.getElementById("update-time-3d");
       const weekday = myanmarNow.getUTCDay();
@@ -926,7 +948,7 @@ body.history-mode .header {
         return;
       }
 
-      const secondsNow = t.hour * 3600 + t.minute * 60 + t.second;
+      const secondsNow = t.effectiveSeconds;
 
       if (secondsNow >= 21 * 3600) {
         updateMainNumber(document.getElementById("main-number")?.textContent || "--");
@@ -958,7 +980,7 @@ body.history-mode .header {
 
         const value = getTwoDigit(result.snapshot.val());
         const latest = getMyanmarDate();
-        const latestSeconds = latest.hour * 3600 + latest.minute * 60 + latest.second;
+        const latestSeconds = latest.effectiveSeconds;
 
         if (
           getSlotKey(latest) !== slotKey ||
@@ -985,7 +1007,7 @@ body.history-mode .header {
         return;
       }
 
-      const secondsNow = t.hour * 3600 + t.minute * 60 + t.second;
+      const secondsNow = t.effectiveSeconds;
       const results = {};
 
       drawTimes.forEach(draw => {
@@ -1039,7 +1061,7 @@ body.history-mode .header {
           history2DInitializedDate = t.date;
         }
 
-        const secondsNow = t.hour * 3600 + t.minute * 60 + t.second;
+        const secondsNow = t.effectiveSeconds;
 
         for (let index = 0; index < drawTimes.length; index++) {
           const draw = drawTimes[index];
